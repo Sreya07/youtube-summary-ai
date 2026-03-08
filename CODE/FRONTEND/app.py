@@ -1,7 +1,7 @@
 #Importing necessary libraries 
 import numpy as np
 import pandas as pd
-from flask import *
+from flask import Flask, render_template, request, session, flash, url_for
 import mysql.connector
 from pytube import YouTube
 # import spacy
@@ -20,9 +20,13 @@ from urllib.parse import quote as url_quote
 from contextvars import ContextVar
 from googletrans import Translator
 from tensorflow.keras.models import load_model
+import nltk
+nltk.download('punkt')
+nltk.download('punkt_tab')
 
-db=None
-cur=None
+
+db=mysql.connector.connect(user="root",password="",port='3306',database='video')
+cur=db.cursor()
 
 app = Flask(__name__)
 app.secret_key = "##################################"
@@ -109,26 +113,6 @@ def load_lstm_model():
 model = load_lstm_model()
 
 
-def get_summary(text, method, percentage):
-    sentences = sent_tokenize(text)
-    if len(sentences) <= 1:
-        return "Transcript is too short to summarize. Original Transcript: " + text
-    
-    try:
-        if method == 'extractive':
-            print("Using LSTM model for extractive summarization")
-            return summarize(text, ratio=float(percentage)/100)
-            word_count = len(summary.split())  # Calculate word count for extractive
-            return summary, word_count  # Ensure you have the correct function for summarizing
-        
-        elif method == 'abstractive':
-            summarizer = pipeline("summarization")  # Ensure you have the correct pipeline for summarization
-            summary = summarizer(text, max_length=100, min_length=5, do_sample=False)[0]['summary_text']
-            word_count = len(summary.split())
-            return summary,word_count
-    except ValueError as ve:
-        return f"Error during summarization: {ve}. Original Transcript: {text}"
-
 import re
 
 def extract_video_id(url):
@@ -159,6 +143,8 @@ def summary():
         video_id = match.group(1) if match else None
         
         transcript = get_transcript(video_id)
+        if transcript.startswith("Transcript") or transcript.startswith("Error"):
+           return render_template("summary.html", transcript=transcript)
         summary = get_summary(transcript, method, percentage)
 
         # Get summary only if transcript exists
@@ -172,6 +158,9 @@ def summary():
             summary = "Transcript not available."
 
         # Only translate if summary is available and valid
+        translated_text = summary
+        pronunciation = ""
+
         if summary and summary != "Transcript not available.":
             translated_text, pronunciation = translate_summary(summary, language)
 
@@ -193,24 +182,32 @@ def summary():
 
 
 
-
+from youtube_transcript_api import YouTubeTranscriptApi
+from youtube_transcript_api._errors import TranscriptsDisabled, NoTranscriptFound
 
 def get_transcript(video_id):
-    # Extract transcript using YouTubeTranscriptApi
-    transcript_list = YouTubeTranscriptApi.get_transcript(video_id)
-    transcript = ' '.join([entry['text'] for entry in transcript_list])
-    
-    # Split transcript into words
-    words = transcript.split()
-    
-    # Add a full stop after every 15-20 words
-    for i in range(15, len(words), 15 + random.randint(0, 5)):
-        words[i] += '.'
-    
-    # Join words back into sentences
-    updated_transcript = ' '.join(words)
-    
-    return updated_transcript
+    try:
+        transcript_list = YouTubeTranscriptApi.get_transcript(video_id)
+        transcript = ' '.join([entry['text'] for entry in transcript_list])
+
+        words = transcript.split()
+
+        for i in range(15, len(words), 15 + random.randint(0, 5)):
+            words[i] += '.'
+
+        updated_transcript = ' '.join(words)
+
+        return updated_transcript
+
+    except TranscriptsDisabled:
+        return "Transcript is disabled for this video."
+
+    except NoTranscriptFound:
+        return "No transcript found for this video."
+
+    except Exception:
+        return "Error retrieving transcript."
+
 
 def get_summary(text, method, percentage):
     sentences = sent_tokenize(text)
@@ -219,14 +216,13 @@ def get_summary(text, method, percentage):
     
     try:
         if method == 'extractive':
-            return summarize(text, ratio=float(percentage)/100)  # Ensure you have the correct function for summarizing
-        
+            return summarize(text, ratio=float(percentage)/100)
+
         elif method == 'abstractive':
             return "Abstractive summarization is currently disabled."
+
     except ValueError as ve:
         return f"Error during summarization: {ve}. Original Transcript: {text}"
-
-
 
 
 
@@ -248,6 +244,10 @@ def summary2():
         video_id = match.group(1) if match else None
         
         transcript = get_transcript(video_id)
+
+        if transcript.startswith("Transcript") or transcript.startswith("Error"):
+           return render_template("summary2.html", transcript=transcript)
+
         summary = get_summary(transcript, method, percentage)
 
         # Get summary only if transcript exists
