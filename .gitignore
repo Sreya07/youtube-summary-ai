@@ -1,0 +1,7 @@
+model.h5
+*.h5
+videos/
+uploads/
+outputs/
+VIDEO/
+*.mkv
