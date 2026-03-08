@@ -1,0 +1,14 @@
+flask
+numpy
+pandas
+mysql-connector-python
+pytube
+youtube_dl
+summa
+nltk
+opencv-python
+googletrans==4.0.0rc1
+youtube-transcript-api
+tensorflow
+transformers
+torch
